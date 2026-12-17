@@ -44,9 +44,47 @@ class LetterProjectPDF extends \ExternalModules\AbstractExternalModule
         if ($instrument == $this->getProjectSetting('last-survey')) {
             //last survey done so rediret to the pdf
             $letter_url = $this->getUrl("GetLetter.php", true,true);
-            $redirect_url = $letter_url."&action=P&record=".$record;
+            // GetLetter.php is a no-auth page: hand the respondent a signed, expiring link for this record only.
+            $redirect_url = $letter_url."&action=P&record=".rawurlencode($record).$this->letterLinkSignature($record);
             header("Location: " . $redirect_url);
         }
+    }
+
+    const LETTER_LINK_TTL = 86400; // 24 hours
+
+    private function letterLinkKey()
+    {
+        $salt = $GLOBALS['salt'] ?? '';
+        if ($salt === '') {
+            throw new \Exception('REDCap $salt is not set; cannot sign letter links');
+        }
+        return $salt . '|' . $this->PREFIX;
+    }
+
+    /**
+     * Query-string suffix "&exp=...&sig=..." authorizing GetLetter.php for one record of this project.
+     */
+    public function letterLinkSignature($record)
+    {
+        $exp = time() + self::LETTER_LINK_TTL;
+        $sig = hash_hmac('sha256', $this->getProjectId() . '|' . $record . '|' . $exp, $this->letterLinkKey());
+        return '&exp=' . $exp . '&sig=' . $sig;
+    }
+
+    /**
+     * True when $sig is a valid, unexpired signature for $record in this project.
+     */
+    public function verifyLetterLink($record, $exp, $sig)
+    {
+        if (!is_string($record) || $record === '' || !ctype_digit((string) $exp) || (int) $exp < time() || !is_string($sig)) {
+            return false;
+        }
+        try {
+            $expected = hash_hmac('sha256', $this->getProjectId() . '|' . $record . '|' . (int) $exp, $this->letterLinkKey());
+        } catch (\Exception $e) {
+            return false;
+        }
+        return hash_equals($expected, $sig);
     }
 
     public function getResponseData($id, $select = null, $event = null)
