@@ -24,7 +24,7 @@
       {
         "name": "ADMIN: Letter PDF",
         "icon": "gear",
-        "url": "GetLetter.php?NOAUTH"
+        "url": "GetLetter.php"
       }
     ]
   },
